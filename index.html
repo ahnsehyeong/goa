@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>전우철 점프 모험 - 슈퍼마리오 스타일</title>
+<style>
+  body {
+    margin: 0;
+    background: #a3d8f4;
+    font-family: "Malgun Gothic", sans-serif;
+    user-select: none;
+  }
+  #gameCanvas {
+    display: block;
+    margin: 20px auto;
+    background: linear-gradient(to top, #87ceeb 70%, #654321 70%);
+    border: 3px solid #333;
+    border-radius: 10px;
+  }
+  #score {
+    text-align: center;
+    font-size: 20px;
+    margin-top: 8px;
+    font-weight: bold;
+  }
+  #message {
+    text-align: center;
+    font-size: 22px;
+    margin-top: 10px;
+    color: #333;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="800" height="300"></canvas>
+<div id="score">거리: 0 m</div>
+<div id="message"></div>
+
+<audio id="bgm" src="https://cdn.pixabay.com/download/audio/2022/03/23/audio_f25b3b9a0c.mp3?filename=happy-upbeat-ambient-12716.mp3" loop></audio>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const groundY = 230;
+const gravity = 0.7;
+const playerX = 100;  // 캐릭터 x 고정 위치
+const jumpPower = 14;
+
+let score = 0;
+let gameOver = false;
+let gameWin = false;
+
+const player = {
+  x: playerX,
+  y: groundY - 70,
+  width: 50,
+  height: 70,
+  velocityY: 0,
+  jumping: false,
+  color: "#f5c542",
+  name: "전우철"
+};
+
+const goal = {
+  x: 7000,
+  y: groundY - 70,
+  width: 60,
+  height: 70,
+  color: "#a0522d",
+  name: "이수빈"
+};
+
+const obstacles = [];
+const obstacleWidth = 30;
+const obstacleHeight = 50;
+let obstacleSpeed = 5;
+
+let obstacleSpawnInterval = 110;
+let frameCount = 0;
+
+const bgm = document.getElementById("bgm");
+
+let keys = {};
+document.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (e.code === "Space") {
+    if (!player.jumping && !gameOver && !gameWin) {
+      player.velocityY = -jumpPower;
+      player.jumping = true;
+    }
+    if (bgm.paused) {
+      bgm.play().catch(() => console.log("자동재생 제한"));
+    }
+  }
+
+  if ((gameOver || gameWin) && e.key.toLowerCase() === 'r') {
+    restartGame();
+    bgm.currentTime = 0;
+    bgm.play();
+  }
+});
+document.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+function restartGame() {
+  score = 0;
+  obstacles.length = 0;
+  player.y = groundY - player.height;
+  player.velocityY = 0;
+  player.jumping = false;
+  gameOver = false;
+  gameWin = false;
+  obstacleSpeed = 5;
+  obstacleSpawnInterval = 110;
+  frameCount = 0;
+  document.getElementById("message").textContent = "";
+  loop();
+}
+
+function createObstacle() {
+  obstacles.push({
+    x: canvas.width + Math.random() * 200,
+    y: groundY - obstacleHeight,
+    width: obstacleWidth,
+    height: obstacleHeight,
+    color: "#654321"
+  });
+}
+
+function drawChicken(x, y, width, height, color, isPlayer, name) {
+  // 닭 몸통
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x + width/2, y + height/2, width/2.5, height/3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 머리
+  ctx.beginPath();
+  ctx.arc(x + width*0.75, y + height*0.25, width/4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 부리
+  ctx.fillStyle = "#ff8000";
+  ctx.beginPath();
+  ctx.moveTo(x + width, y + height*0.3);
+  ctx.lineTo(x + width + 15, y + height*0.35);
+  ctx.lineTo(x + width, y + height*0.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // 눈
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(x + width*0.7, y + height*0.22, width/8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "black";
+  ctx.beginPath();
+  ctx.arc(x + width*0.7, y + height*0.22, width/16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 이름 텍스트
+  ctx.fillStyle = "black";
+  ctx.font = "bold 16px Malgun Gothic";
+  ctx.textAlign = "center";
+  ctx.fillText(name, x + width/2, y - 10);
+
+  if (isPlayer) {
+    // 다리(심플)
+    ctx.strokeStyle = "#333";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + width*0.3, y + height);
+    ctx.lineTo(x + width*0.3, y + height + 15);
+    ctx.moveTo(x + width*0.7, y + height);
+    ctx.lineTo(x + width*0.7, y + height + 15);
+    ctx.stroke();
+  }
+}
+
+function drawObstacle(ob) {
+  ctx.fillStyle = ob.color;
+  ctx.fillRect(ob.x, ob.y, ob.width, ob.height);
+}
+
+function update() {
+  if (gameOver || gameWin) return;
+
+  frameCount++;
+
+  if (frameCount % obstacleSpawnInterval === 0) {
+    createObstacle();
+    if (obstacleSpawnInterval > 40) obstacleSpawnInterval -= 1;
+    obstacleSpeed += 0.04;
+  }
+
+  player.velocityY += gravity;
+  player.y += player.velocityY;
+
+  if (player.y >= groundY - player.height) {
+    player.y = groundY - player.height;
+    player.velocityY = 0;
+    player.jumping = false;
+  }
+
+  obstacles.forEach((ob, i) => {
+    ob.x -= obstacleSpeed;
+    if (ob.x + ob.width < 0) {
+      obstacles.splice(i, 1);
+      score += 10;
+    }
+    // 충돌 체크
+    if (
+      player.x < ob.x + ob.width &&
+      player.x + player.width > ob.x &&
+      player.y < ob.y + ob.height &&
+      player.y + player.height > ob.y
+    ) {
+      gameOver = true;
+      document.getElementById("message").textContent = "전우철이 장애물에 부딪혔어요! R키로 다시 시작하세요.";
+      bgm.pause();
+      bgm.currentTime = 0;
+    }
+  });
+
+  // 목표 지점 화면 위치
+  const goalScreenX = goal.x - score * obstacleSpeed;
+
+  if (score * obstacleSpeed >= goal.x) {
+    gameWin = true;
+    document.getElementById("message").textContent = "🎉 전우철이 이수빈을 구해왔어요! 축하합니다! R키로 다시 시작하세요.";
+    bgm.pause();
+    bgm.currentTime = 0;
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 땅 그리기
+  ctx.fillStyle = "#654321";
+  ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+  // 장애물과 배경 이동 효과 (스크롤)
+  ctx.save();
+  ctx.translate(-score * obstacleSpeed, 0);
+
+  // 장애물
+  obstacles.forEach(ob => drawObstacle(ob));
+
+  // 목표 지점
+  drawChicken(goal.x, goal.y, goal.width, goal.height, goal.color, false, goal.name);
+
+  ctx.restore();
+
+  // 플레이어(고정 위치)
+  drawChicken(player.x, player.y, player.width, player.height, player.color, true, player.name);
+
+  // 점수 표시
+  document.getElementById("score").textContent = "거리: " + Math.floor(score) + " m";
+}
+
+function loop() {
+  update();
+  draw();
+  if (!gameOver && !gameWin) {
+    requestAnimationFrame(loop);
+  }
+}
+
+restartGame();
+</script>
+
+</body>
+</html>
